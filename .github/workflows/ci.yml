@@ -15,3 +15,6 @@ permissions:
 jobs:
   secrets:
     uses: ./.github/workflows/gitleaks.yml
+
+  sca:
+    uses: ./.github/workflows/trivy-sca.yml
