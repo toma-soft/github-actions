@@ -1,0 +1,56 @@
+name: Trivy Configuration Security
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy-misconfig:
+    name: Trivy Misconfiguration Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
+        with:
+          version: v0.77.0
+
+      - name: Scan configurations
+        run: |
+          trivy fs \
+            --scanners misconfig \
+            --format json \
+            --output trivy-misconfig.json \
+            .
+
+      - name: Generate SARIF report
+        run: |
+          trivy convert \
+            --format sarif \
+            --output trivy-misconfig.sarif \
+            trivy-misconfig.json
+
+      - name: Upload reports
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-misconfig-reports
+          retention-days: 14
+          path: |
+            trivy-misconfig.json
+            trivy-misconfig.sarif
+
+      - name: Security Quality Gate
+        run: |
+          trivy convert \
+            --format table \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            trivy-misconfig.json

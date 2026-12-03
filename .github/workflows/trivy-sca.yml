@@ -1,0 +1,56 @@
+name: Trivy Software Composition Analysis
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy-sca:
+    name: Trivy Dependency Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
+        with:
+          version: v0.77.0
+
+      - name: Scan dependencies
+        run: |
+          trivy fs \
+            --scanners vuln \
+            --format json \
+            --output trivy-sca.json \
+            .
+
+      - name: Generate SARIF report
+        run: |
+          trivy convert \
+            --format sarif \
+            --output trivy-sca.sarif \
+            trivy-sca.json
+
+      - name: Upload reports
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-sca-reports
+          retention-days: 14
+          path: |
+            trivy-sca.json
+            trivy-sca.sarif
+
+      - name: Security Quality Gate
+        run: |
+          trivy convert \
+            --format table \
+            --severity CRITICAL \
+            --exit-code 1 \
+            trivy-sca.json
