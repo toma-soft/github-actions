@@ -26,6 +26,7 @@ jobs:
       - name: Scan dependencies
         run: |
           trivy fs \
+            --no-progress \
             --scanners vuln \
             --format json \
             --output trivy-sca.json \
@@ -50,6 +51,7 @@ jobs:
       - name: Security Quality Gate
         run: |
           trivy convert \
+            --scanners vuln \
             --format table \
             --severity CRITICAL \
             --exit-code 1 \

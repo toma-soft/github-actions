@@ -26,6 +26,7 @@ jobs:
       - name: Scan configurations
         run: |
           trivy fs \
+            --no-progress \
             --scanners misconfig \
             --format json \
             --output trivy-misconfig.json \
@@ -50,6 +51,7 @@ jobs:
       - name: Security Quality Gate
         run: |
           trivy convert \
+            --scanners misconfig \
             --format table \
             --severity HIGH,CRITICAL \
             --exit-code 1 \
