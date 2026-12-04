@@ -1,0 +1,57 @@
+name: Semgrep Static Application Security Testing
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep SAST
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Scan source code
+        run: |
+          mkdir -p "${RUNNER_TEMP}/semgrep-reports"
+
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            -e HOME=/tmp \
+            -e SEMGREP_LOG_FILE=/tmp/semgrep.log \
+            -e SEMGREP_VERSION_CACHE_PATH=/tmp/semgrep-cache \
+            -v "${GITHUB_WORKSPACE}:/src:ro" \
+            -v "${RUNNER_TEMP}/semgrep-reports:/reports" \
+            semgrep/semgrep:1.188.0@sha256:fd7955367751400a1c38cda93a251b855bdf76fd11f6e14c3463b3b76f5ba2cc \
+            semgrep scan \
+              --config p/python \
+              --config p/owasp-top-ten \
+              --metrics off \
+              --strict \
+              --json-output /reports/semgrep.json \
+              --sarif-output /reports/semgrep.sarif \
+              /src
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: semgrep-reports
+          retention-days: 14
+          path: ${{ runner.temp }}/semgrep-reports/
+          if-no-files-found: error
+
+      - name: Security Quality Gate
+        run: |
+          jq -e '(.results | type == "array") and
+            ([.results[] | select(.extra.severity == "ERROR")] | length == 0)' \
+            "${RUNNER_TEMP}/semgrep-reports/semgrep.json"
