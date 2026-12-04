@@ -23,8 +23,12 @@ jobs:
           mkdir -p "${RUNNER_TEMP}/semgrep-reports"
 
           docker run --rm \
+            --user "$(id -u):$(id -g)" \
             --cap-drop ALL \
             --security-opt no-new-privileges \
+            -e HOME=/tmp \
+            -e SEMGREP_LOG_FILE=/tmp/semgrep.log \
+            -e SEMGREP_VERSION_CACHE_PATH=/tmp/semgrep-cache \
             -v "${GITHUB_WORKSPACE}:/src:ro" \
             -v "${RUNNER_TEMP}/semgrep-reports:/reports" \
             semgrep/semgrep:1.188.0@sha256:fd7955367751400a1c38cda93a251b855bdf76fd11f6e14c3463b3b76f5ba2cc \
