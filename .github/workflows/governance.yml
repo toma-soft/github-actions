@@ -1,0 +1,28 @@
+name: Dependency Governance
+
+on:
+  workflow_dispatch:
+
+  schedule:
+    - cron: "15 3 * * 1"
+
+  pull_request:
+    branches: [main]
+    paths:
+      - "**/requirements*.txt"
+      - "**/pyproject.toml"
+      - "**/poetry.lock"
+      - "**/uv.lock"
+      - "**/package.json"
+      - "**/package-lock.json"
+      - "**/pom.xml"
+      - "**/.ort.yml"
+      - ".github/workflows/ort-governance.yml"
+      - ".github/workflows/governance.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  governance:
+    uses: ./.github/workflows/ort-governance.yml
