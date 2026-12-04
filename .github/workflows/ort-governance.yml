@@ -23,15 +23,22 @@ jobs:
 
       - name: Prepare analysis environment
         run: |
+          mkdir -p "${RUNNER_TEMP}/ort-project"
           mkdir -p "${RUNNER_TEMP}/ort-results"
-          sudo chown 1000:1000 "${RUNNER_TEMP}/ort-results"
+
+          cp -a "${GITHUB_WORKSPACE}/." \
+            "${RUNNER_TEMP}/ort-project/"
+
+          sudo chown -R 1000:1000 \
+            "${RUNNER_TEMP}/ort-project" \
+            "${RUNNER_TEMP}/ort-results"
 
       - name: Analyze dependencies
         run: |
           docker run --rm \
             --cap-drop ALL \
             --security-opt no-new-privileges \
-            -v "${GITHUB_WORKSPACE}:/project:ro" \
+            -v "${RUNNER_TEMP}/ort-project:/project:rw" \
             -v "${RUNNER_TEMP}/ort-results:/results" \
             "${ORT_IMAGE}" \
             analyze -i /project -o /results/analyzer
@@ -39,6 +46,7 @@ jobs:
       - name: Generate HTML report
         run: |
           docker run --rm \
+            --network none \
             --cap-drop ALL \
             --security-opt no-new-privileges \
             -v "${RUNNER_TEMP}/ort-results:/results" \
