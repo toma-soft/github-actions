@@ -1,0 +1,60 @@
+name: Trivy Container Image Scan
+
+description: Scan a locally built container image for vulnerabilities
+
+inputs:
+  image-id:
+    description: ID of the locally built container image
+    required: true
+
+runs:
+  using: composite
+
+  steps:
+    - name: Install Trivy
+      uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
+      with:
+        version: v0.77.0
+
+    - name: Scan container image
+      shell: bash
+      env:
+        IMAGE_ID: ${{ inputs.image-id }}
+      run: |
+        mkdir -p "${RUNNER_TEMP}/trivy-image-reports"
+
+        docker image inspect -- "$IMAGE_ID" > /dev/null
+
+        trivy image \
+          --image-src docker \
+          --no-progress \
+          --scanners vuln \
+          --format json \
+          --output "${RUNNER_TEMP}/trivy-image-reports/trivy-image.json" \
+          "$IMAGE_ID"
+
+    - name: Generate SARIF report
+      shell: bash
+      run: |
+        trivy convert \
+          --format sarif \
+          --output "${RUNNER_TEMP}/trivy-image-reports/trivy-image.sarif" \
+          "${RUNNER_TEMP}/trivy-image-reports/trivy-image.json"
+
+    - name: Upload reports
+      uses: actions/upload-artifact@v7
+      with:
+        name: trivy-image-reports
+        retention-days: 14
+        path: ${{ runner.temp }}/trivy-image-reports/
+        if-no-files-found: error
+
+    - name: Security Quality Gate
+      shell: bash
+      run: |
+        trivy convert \
+          --scanners vuln \
+          --format table \
+          --severity CRITICAL \
+          --exit-code 1 \
+          "${RUNNER_TEMP}/trivy-image-reports/trivy-image.json"
