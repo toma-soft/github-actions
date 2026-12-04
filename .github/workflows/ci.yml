@@ -56,3 +56,8 @@ jobs:
           test -n "$IMAGE_ID"
           docker image inspect -- "$IMAGE_ID"
 
+      - name: Scan container image
+        uses: ./.github/actions/trivy-image-scan
+        with:
+          image-id: ${{ steps.build.outputs.image-id }}
+
