@@ -1,0 +1,55 @@
+name: Docker Build
+
+description: Build and load a local container image for validation
+
+inputs:
+  context:
+    description: Docker build context
+    required: false
+    default: "."
+
+  dockerfile:
+    description: Path to the Dockerfile
+    required: false
+    default: Dockerfile
+
+  image:
+    description: Local container image name and tag
+    required: true
+
+outputs:
+  image-id:
+    description: ID of the locally built container image
+    value: ${{ steps.build.outputs.imageid }}
+
+runs:
+  using: composite
+
+  steps:
+    - name: Setup Docker Buildx
+      uses: docker/setup-buildx-action@v4
+
+    - name: Build container image
+      id: build
+      uses: docker/build-push-action@v7
+      with:
+        context: ${{ inputs.context }}
+        file: ${{ inputs.dockerfile }}
+        tags: ${{ inputs.image }}
+        platforms: linux/amd64
+        load: true
+        push: false
+
+    - name: Verify local image
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        IMAGE_ID: ${{ steps.build.outputs.imageid }}
+      run: |
+        ACTUAL_ID=$(docker image inspect --format '{{.Id}}' -- "$IMAGE")
+
+        test -n "$IMAGE_ID"
+        test "$ACTUAL_ID" = "$IMAGE_ID"
+
+        echo "Container image: $IMAGE"
+        echo "Container image ID: $ACTUAL_ID"
