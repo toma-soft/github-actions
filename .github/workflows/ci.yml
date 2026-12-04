@@ -45,8 +45,8 @@ jobs:
         id: build
         uses: ./.github/actions/docker-build
         with:
-          context: tests/fixtures/docker-build
-          dockerfile: tests/fixtures/docker-build/Dockerfile
+          context: tests/fixtures/container-smoke-test
+          dockerfile: tests/fixtures/container-smoke-test/Dockerfile
           image: toma-test:local
 
       - name: Verify build output
@@ -60,4 +60,12 @@ jobs:
         uses: ./.github/actions/trivy-image-scan
         with:
           image-id: ${{ steps.build.outputs.image-id }}
+
+      - name: Run container smoke test
+        uses: ./.github/actions/container-smoke-test
+        with:
+          image-id: ${{ steps.build.outputs.image-id }}
+          container-port: "8080"
+          health-path: "/health"
+          startup-timeout: "60"
 
