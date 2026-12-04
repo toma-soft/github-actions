@@ -25,3 +25,11 @@ jobs:
   governance:
     uses: ./.github/workflows/ort-governance.yml
 
+  python:
+    uses: ./.github/workflows/python-ci.yml
+    with:
+      python-version: "3.12"
+      working-directory: tests/fixtures/python-ci
+      coverage-source: app
+      coverage-threshold: 100
+
