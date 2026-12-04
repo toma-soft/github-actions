@@ -21,3 +21,7 @@ jobs:
 
   sast:
     uses: ./.github/workflows/semgrep.yml
+
+  governance:
+    uses: ./.github/workflows/ort-governance.yml
+

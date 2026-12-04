@@ -1,0 +1,58 @@
+name: ORT Dependency Governance
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  ORT_IMAGE: ghcr.io/oss-review-toolkit/ort:88.0.0
+
+jobs:
+  ort:
+    name: ORT Dependency Analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Prepare analysis environment
+        run: |
+          mkdir -p "${RUNNER_TEMP}/ort-results"
+          sudo chown 1000:1000 "${RUNNER_TEMP}/ort-results"
+
+      - name: Analyze dependencies
+        run: |
+          docker run --rm \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            -v "${GITHUB_WORKSPACE}:/project:ro" \
+            -v "${RUNNER_TEMP}/ort-results:/results" \
+            "${ORT_IMAGE}" \
+            analyze -i /project -o /results/analyzer
+
+      - name: Generate HTML report
+        run: |
+          docker run --rm \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            -v "${RUNNER_TEMP}/ort-results:/results" \
+            "${ORT_IMAGE}" \
+            report \
+              -i /results/analyzer/analyzer-result.yml \
+              -o /results/reporter \
+              -f WebApp
+
+      - name: Upload ORT reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ort-governance-reports
+          retention-days: 14
+          path: ${{ runner.temp }}/ort-results/
+          if-no-files-found: error
