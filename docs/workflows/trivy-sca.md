@@ -135,6 +135,7 @@ and validated before release.
 
 ```bash
 trivy fs \
+  --no-progress
   --scanners vuln \
   --format json \
   --output trivy-sca.json \

@@ -138,6 +138,7 @@ and validated before release.
 
 ```bash
 trivy fs \
+  --no-progress \
   --scanners misconfig \
   --format json \
   --output trivy-misconfig.json \
