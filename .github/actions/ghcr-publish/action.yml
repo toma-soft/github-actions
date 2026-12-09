@@ -1,0 +1,94 @@
+name: GHCR Publish
+
+description: Publish a validated local container image to GHCR
+
+inputs:
+  image-id:
+    description: ID of the validated local container image
+    required: true
+
+  image-name:
+    description: GHCR image name without tag
+    required: true
+
+  image-tag:
+    description: Container image tag
+    required: true
+
+  registry-token:
+    description: Token authorized to publish GHCR packages
+    required: true
+
+outputs:
+  digest:
+    description: Published registry manifest digest
+    value: ${{ steps.publish.outputs.digest }}
+
+  image-ref:
+    description: Immutable registry image reference
+    value: ${{ steps.publish.outputs.image-ref }}
+
+runs:
+  using: composite
+
+  steps:
+    - name: Validate publication inputs
+      shell: bash
+      env:
+        IMAGE_ID: ${{ inputs.image-id }}
+        IMAGE_NAME: ${{ inputs.image-name }}
+        IMAGE_TAG: ${{ inputs.image-tag }}
+      run: |
+        [[ "$IMAGE_ID" =~ ^sha256:[a-f0-9]{64}$ ]]
+        [[ "$IMAGE_NAME" =~ ^ghcr\.io/[a-z0-9._/-]+$ ]]
+        [[ "$IMAGE_TAG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]
+
+        docker image inspect -- "$IMAGE_ID" > /dev/null
+
+    - name: Authenticate to GHCR
+      uses: docker/login-action@v4
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ inputs.registry-token }}
+        logout: true
+
+    - name: Publish and verify container image
+      id: publish
+      shell: bash
+      env:
+        IMAGE_ID: ${{ inputs.image-id }}
+        IMAGE_NAME: ${{ inputs.image-name }}
+        IMAGE_TAG: ${{ inputs.image-tag }}
+      run: |
+        set -euo pipefail
+
+        TARGET="${IMAGE_NAME}:${IMAGE_TAG}"
+
+        docker tag "$IMAGE_ID" "$TARGET"
+
+        PUSH_LOG=$(mktemp)
+
+        docker push "$TARGET" | tee "$PUSH_LOG"
+
+        DIGEST=$(awk '/digest: sha256:/ {
+          for (i=1; i<=NF; i++)
+            if ($i == "digest:") print $(i+1)
+        }' "$PUSH_LOG" | tail -n 1)
+
+        [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+
+        IMAGE_REF="${IMAGE_NAME}@${DIGEST}"
+
+        REMOTE_CONFIG_ID=$(docker buildx imagetools inspect \
+          --raw "$IMAGE_REF" | jq -er '.config.digest')
+
+        test "$REMOTE_CONFIG_ID" = "$IMAGE_ID"
+
+        echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+        echo "image-ref=$IMAGE_REF" >> "$GITHUB_OUTPUT"
+
+        echo "Published image: $IMAGE_REF"
+        echo "Image identity verification passed."
+
+        rm -f "$PUSH_LOG"

@@ -1,0 +1,68 @@
+name: GHCR Publication Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish-test:
+    if: github.ref == 'refs/heads/main'
+    name: Container Publication Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build test image
+        id: build
+        uses: ./.github/actions/docker-build
+        with:
+          context: tests/fixtures/container-smoke-test
+          dockerfile: tests/fixtures/container-smoke-test/Dockerfile
+          image: toma-test:local
+
+      - name: Scan container image
+        uses: ./.github/actions/trivy-image-scan
+        with:
+          image-id: ${{ steps.build.outputs.image-id }}
+
+      - name: Run container smoke test
+        uses: ./.github/actions/container-smoke-test
+        with:
+          image-id: ${{ steps.build.outputs.image-id }}
+
+      - name: Generate container SBOM
+        id: sbom
+        uses: ./.github/actions/sbom-generation
+        with:
+          image-id: ${{ steps.build.outputs.image-id }}
+
+      - name: Publish test image
+        id: publish
+        uses: ./.github/actions/ghcr-publish
+        with:
+          image-id: ${{ steps.build.outputs.image-id }}
+          image-name: ghcr.io/toma-soft/ci-test-image
+          image-tag: test-${{ github.run_id }}-${{ github.run_attempt }}
+          registry-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify publication outputs
+        env:
+          IMAGE_REF: ${{ steps.publish.outputs.image-ref }}
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          test -n "$IMAGE_REF"
+          test -n "$DIGEST"
+
+          echo "Published image: $IMAGE_REF"
+          echo "Manifest digest: $DIGEST"
