@@ -69,3 +69,9 @@ jobs:
           health-path: "/health"
           startup-timeout: "60"
 
+      - name: Generate container SBOM
+        id: sbom
+        uses: ./.github/actions/sbom-generation
+        with:
+          image-id: ${{ steps.build.outputs.image-id }}
+
