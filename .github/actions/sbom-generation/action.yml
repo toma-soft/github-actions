@@ -1,0 +1,73 @@
+name: Container SBOM Generation
+
+description: Generate a CycloneDX SBOM for a locally built container image
+
+inputs:
+  image-id:
+    description: ID of the locally built container image
+    required: true
+
+outputs:
+  sbom-path:
+    description: Path to the generated CycloneDX SBOM
+    value: ${{ steps.generate.outputs.sbom-path }}
+
+runs:
+  using: composite
+
+  steps:
+    - name: Install Trivy
+      uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
+      with:
+        version: v0.77.0
+
+    - name: Generate CycloneDX SBOM
+      id: generate
+      shell: bash
+      env:
+        IMAGE_ID: ${{ inputs.image-id }}
+      run: |
+        mkdir -p "${RUNNER_TEMP}/sbom-reports"
+
+        docker image inspect -- "$IMAGE_ID" > /dev/null
+
+        SBOM_PATH="${RUNNER_TEMP}/sbom-reports/sbom.cdx.json"
+
+        trivy image \
+          --image-src docker \
+          --no-progress \
+          --format cyclonedx \
+          --output "$SBOM_PATH" \
+          "$IMAGE_ID"
+
+        echo "sbom-path=$SBOM_PATH" >> "$GITHUB_OUTPUT"
+
+    - name: Validate SBOM
+      shell: bash
+      env:
+        SBOM_PATH: ${{ steps.generate.outputs.sbom-path }}
+        IMAGE_ID: ${{ inputs.image-id }}
+      run: |
+        test -s "$SBOM_PATH"
+
+        jq -e --arg image_id "$IMAGE_ID" '
+          .bomFormat == "CycloneDX" and
+          (.specVersion | type == "string") and
+          (.metadata.component.type == "container") and
+          ((.components // []) | type == "array") and
+          any(.metadata.component.properties[]?;
+            .name == "aquasecurity:trivy:ImageID" and
+            .value == $image_id)
+        ' "$SBOM_PATH"
+
+        echo "CycloneDX version: $(jq -r '.specVersion' "$SBOM_PATH")"
+        echo "Detected components: $(jq '(.components // []) | length' "$SBOM_PATH")"
+        echo "SBOM validation passed."
+
+    - name: Upload SBOM
+      uses: actions/upload-artifact@v7
+      with:
+        name: container-sbom
+        retention-days: 14
+        path: ${{ steps.generate.outputs.sbom-path }}
+        if-no-files-found: error
