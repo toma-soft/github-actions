@@ -9,13 +9,14 @@ permissions:
 jobs:
   publish-test:
     if: github.ref == 'refs/heads/main'
-    name: Container Publication Test
+    name: Container Publication and Signing Test
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     permissions:
       contents: read
       packages: write
+      id-token: write
 
     steps:
       - name: Checkout repository
@@ -66,3 +67,9 @@ jobs:
 
           echo "Published image: $IMAGE_REF"
           echo "Manifest digest: $DIGEST"
+
+      - name: Sign and verify container image
+        uses: ./.github/actions/cosign-signing
+        with:
+          image-ref: ${{ steps.publish.outputs.image-ref }}
+          certificate-identity: https://github.com/toma-soft/github-actions/.github/workflows/ghcr-publish-test.yml@refs/heads/main

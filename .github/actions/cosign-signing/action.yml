@@ -1,0 +1,50 @@
+name: Cosign Keyless Signing
+
+description: Sign and verify a published container image using Sigstore keyless signing
+
+inputs:
+  image-ref:
+    description: Immutable GHCR image reference including manifest digest
+    required: true
+
+  certificate-identity:
+    description: Expected signing workflow certificate identity
+    required: true
+
+runs:
+  using: composite
+
+  steps:
+    - name: Validate signing inputs
+      shell: bash
+      env:
+        IMAGE_REF: ${{ inputs.image-ref }}
+        CERTIFICATE_IDENTITY: ${{ inputs.certificate-identity }}
+      run: |
+        [[ "$IMAGE_REF" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$ ]]
+        test -n "$CERTIFICATE_IDENTITY"
+
+    - name: Install Cosign
+      uses: sigstore/cosign-installer@v4.1.4
+      with:
+        cosign-release: v3.1.5
+
+    - name: Sign container image
+      shell: bash
+      env:
+        IMAGE_REF: ${{ inputs.image-ref }}
+      run: |
+        cosign sign --yes "$IMAGE_REF"
+
+    - name: Verify container signature
+      shell: bash
+      env:
+        IMAGE_REF: ${{ inputs.image-ref }}
+        CERTIFICATE_IDENTITY: ${{ inputs.certificate-identity }}
+      run: |
+        cosign verify \
+          --certificate-identity "$CERTIFICATE_IDENTITY" \
+          --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+          "$IMAGE_REF"
+
+        echo "Container signature verification passed."
