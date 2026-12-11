@@ -41,10 +41,15 @@ runs:
       env:
         IMAGE_REF: ${{ inputs.image-ref }}
         CERTIFICATE_IDENTITY: ${{ inputs.certificate-identity }}
+        SOURCE_REPOSITORY: ${{ github.repository }}
+        SOURCE_REF: ${{ github.ref }}
       run: |
         cosign verify \
           --certificate-identity "$CERTIFICATE_IDENTITY" \
           --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+          --certificate-github-workflow-repository "$SOURCE_REPOSITORY" \
+          --certificate-github-workflow-ref "$SOURCE_REF" \
           "$IMAGE_REF"
 
         echo "Container signature verification passed."
+
