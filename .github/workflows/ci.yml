@@ -30,48 +30,13 @@ jobs:
       coverage-source: app
       coverage-threshold: 100
 
-  docker-build:
-    name: Docker Build Action Test
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+  container:
+    uses: ./.github/workflows/container-ci.yml
+    with:
+      context: tests/fixtures/container-smoke-test
+      dockerfile: tests/fixtures/container-smoke-test/Dockerfile
+      container-port: "8080"
+      health-path: "/health"
+      startup-timeout: "60"
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Build test image
-        id: build
-        uses: ./.github/actions/docker-build
-        with:
-          context: tests/fixtures/container-smoke-test
-          dockerfile: tests/fixtures/container-smoke-test/Dockerfile
-          image: toma-test:local
-
-      - name: Verify build output
-        env:
-          IMAGE_ID: ${{ steps.build.outputs.image-id }}
-        run: |
-          test -n "$IMAGE_ID"
-          docker image inspect -- "$IMAGE_ID"
-
-      - name: Scan container image
-        uses: ./.github/actions/trivy-image-scan
-        with:
-          image-id: ${{ steps.build.outputs.image-id }}
-
-      - name: Run container smoke test
-        uses: ./.github/actions/container-smoke-test
-        with:
-          image-id: ${{ steps.build.outputs.image-id }}
-          container-port: "8080"
-          health-path: "/health"
-          startup-timeout: "60"
-
-      - name: Generate container SBOM
-        id: sbom
-        uses: ./.github/actions/sbom-generation
-        with:
-          image-id: ${{ steps.build.outputs.image-id }}
 

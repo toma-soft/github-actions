@@ -1,0 +1,71 @@
+name: Container CI
+
+on:
+  workflow_call:
+    inputs:
+      context:
+        description: Docker build context
+        type: string
+        default: "."
+
+      dockerfile:
+        description: Path to the Dockerfile
+        type: string
+        default: "Dockerfile"
+
+      container-port:
+        description: Application HTTP port
+        type: string
+        default: "8080"
+
+      health-path:
+        description: Application health endpoint
+        type: string
+        default: "/health"
+
+      startup-timeout:
+        description: Application startup timeout in seconds
+        type: string
+        default: "60"
+
+permissions:
+  contents: read
+
+jobs:
+  container-ci:
+    name: Container Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build container image
+        id: build
+        uses: $/.github/actions/docker-build
+        with:
+          context: ${{ inputs.context }}
+          dockerfile: ${{ inputs.dockerfile }}
+          image: container-ci:local
+
+      - name: Scan container image
+        uses: $/.github/actions/trivy-image-scan
+        with:
+          image-id: ${{ steps.build.outputs.image-id }}
+
+      - name: Run container smoke test
+        uses: $/.github/actions/container-smoke-test
+        with:
+          image-id: ${{ steps.build.outputs.image-id }}
+          container-port: ${{ inputs.container-port }}
+          health-path: ${{ inputs.health-path }}
+          startup-timeout: ${{ inputs.startup-timeout }}
+
+      - name: Generate container SBOM
+        id: sbom
+        uses: $/.github/actions/sbom-generation
+        with:
+          image-id: ${{ steps.build.outputs.image-id }}
