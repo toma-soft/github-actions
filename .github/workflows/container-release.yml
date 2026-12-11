@@ -1,0 +1,162 @@
+name: Container Release
+
+on:
+  workflow_call:
+    inputs:
+      context:
+        description: Docker build context
+        type: string
+        default: "."
+
+      dockerfile:
+        description: Path to the Dockerfile
+        type: string
+        default: "Dockerfile"
+
+      container-port:
+        description: Application HTTP port
+        type: string
+        default: "8080"
+
+      health-path:
+        description: Application health endpoint
+        type: string
+        default: "/health"
+
+      startup-timeout:
+        description: Application startup timeout
+        type: string
+        default: "60"
+
+      image-name:
+        description: GHCR image name without tag
+        type: string
+        required: true
+
+      image-tag:
+        description: Container image tag
+        type: string
+        required: true
+
+      certificate-identity:
+        description: Expected signing workflow certificate identity
+        type: string
+        required: true
+
+    outputs:
+      digest:
+        description: Published and verified manifest digest
+        value: ${{ jobs.container-release.outputs.digest }}
+
+      image-ref:
+        description: Published and verified immutable image reference
+        value: ${{ jobs.container-release.outputs.image-ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  source-validation:
+    name: Validate release source
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Validate trusted source
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          OWNER: ${{ github.repository_owner }}
+          IMAGE_NAME: ${{ inputs.image-name }}
+        run: |
+          set -euo pipefail
+
+          [[ "$REF" == "refs/heads/main" ]]
+          [[ "$EVENT" == "push" || "$EVENT" == "workflow_dispatch" ]]
+          [[ "$IMAGE_NAME" == "ghcr.io/${OWNER,,}/"* ]]
+
+          echo "Release source validation passed."
+
+  container-release:
+    name: Container Release
+    needs: source-validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+      image-ref: ${{ steps.publish.outputs.image-ref }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build container image
+        id: build
+        uses: $/.github/actions/docker-build
+        with:
+          context: ${{ inputs.context }}
+          dockerfile: ${{ inputs.dockerfile }}
+          image: container-release:local
+
+      - name: Scan container image
+        uses: $/.github/actions/trivy-image-scan
+        with:
+          image-id: ${{ steps.build.outputs.image-id }}
+
+      - name: Run container smoke test
+        uses: $/.github/actions/container-smoke-test
+        with:
+          image-id: ${{ steps.build.outputs.image-id }}
+          container-port: ${{ inputs.container-port }}
+          health-path: ${{ inputs.health-path }}
+          startup-timeout: ${{ inputs.startup-timeout }}
+
+      - name: Generate container SBOM
+        id: sbom
+        uses: $/.github/actions/sbom-generation
+        with:
+          image-id: ${{ steps.build.outputs.image-id }}
+
+      - name: Publish container image
+        id: publish
+        uses: $/.github/actions/ghcr-publish
+        with:
+          image-id: ${{ steps.build.outputs.image-id }}
+          image-name: ${{ inputs.image-name }}
+          image-tag: ${{ inputs.image-tag }}
+          registry-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sign and verify container image
+        uses: $/.github/actions/cosign-signing
+        with:
+          image-ref: ${{ steps.publish.outputs.image-ref }}
+          certificate-identity: ${{ inputs.certificate-identity }}
+
+      - name: Display release summary
+        shell: bash
+        env:
+          IMAGE_REF: ${{ steps.publish.outputs.image-ref }}
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          echo "Container release completed successfully."
+          echo "Image: $IMAGE_REF"
+          echo "Digest: $DIGEST"
+
+          {
+            echo "## Container Release"
+            echo ""
+            echo "- Image: $IMAGE_REF"
+            echo "- Digest: $DIGEST"
+            echo "- Security validation: PASSED"
+            echo "- Smoke test: PASSED"
+            echo "- SBOM generation: PASSED"
+            echo "- Signature verification: PASSED"
+          } >> "$GITHUB_STEP_SUMMARY"

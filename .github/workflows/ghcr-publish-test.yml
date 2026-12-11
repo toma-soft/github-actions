@@ -7,69 +7,48 @@ permissions:
   contents: read
 
 jobs:
-  publish-test:
+  release:
+    name: Container Release Integration Test
+
     if: github.ref == 'refs/heads/main'
-    name: Container Publication and Signing Test
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
 
     permissions:
       contents: read
       packages: write
       id-token: write
 
+    uses: ./.github/workflows/container-release.yml
+
+    with:
+      context: tests/fixtures/container-smoke-test
+      dockerfile: tests/fixtures/container-smoke-test/Dockerfile
+
+      container-port: "8080"
+      health-path: "/health"
+      startup-timeout: "60"
+
+      image-name: ghcr.io/toma-soft/ci-test-image
+      image-tag: test-${{ github.run_id }}-${{ github.run_attempt }}
+
+      certificate-identity: https://github.com/toma-soft/github-actions/.github/workflows/container-release.yml@refs/heads/main
+
+  verify:
+    name: Verify Release Outputs
+
+    needs: release
+    runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Build test image
-        id: build
-        uses: ./.github/actions/docker-build
-        with:
-          context: tests/fixtures/container-smoke-test
-          dockerfile: tests/fixtures/container-smoke-test/Dockerfile
-          image: toma-test:local
-
-      - name: Scan container image
-        uses: ./.github/actions/trivy-image-scan
-        with:
-          image-id: ${{ steps.build.outputs.image-id }}
-
-      - name: Run container smoke test
-        uses: ./.github/actions/container-smoke-test
-        with:
-          image-id: ${{ steps.build.outputs.image-id }}
-
-      - name: Generate container SBOM
-        id: sbom
-        uses: ./.github/actions/sbom-generation
-        with:
-          image-id: ${{ steps.build.outputs.image-id }}
-
-      - name: Publish test image
-        id: publish
-        uses: ./.github/actions/ghcr-publish
-        with:
-          image-id: ${{ steps.build.outputs.image-id }}
-          image-name: ghcr.io/toma-soft/ci-test-image
-          image-tag: test-${{ github.run_id }}-${{ github.run_attempt }}
-          registry-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Verify publication outputs
+      - name: Verify release outputs
         env:
-          IMAGE_REF: ${{ steps.publish.outputs.image-ref }}
-          DIGEST: ${{ steps.publish.outputs.digest }}
+          IMAGE_REF: ${{ needs.release.outputs.image-ref }}
+          DIGEST: ${{ needs.release.outputs.digest }}
         run: |
-          test -n "$IMAGE_REF"
-          test -n "$DIGEST"
+          set -euo pipefail
+
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          test "$IMAGE_REF" = "ghcr.io/toma-soft/ci-test-image@${DIGEST}"
 
           echo "Published image: $IMAGE_REF"
           echo "Manifest digest: $DIGEST"
-
-      - name: Sign and verify container image
-        uses: ./.github/actions/cosign-signing
-        with:
-          image-ref: ${{ steps.publish.outputs.image-ref }}
-          certificate-identity: https://github.com/toma-soft/github-actions/.github/workflows/ghcr-publish-test.yml@refs/heads/main
+          echo "Release outputs verification passed."
