@@ -52,7 +52,6 @@ runs:
         username: ${{ github.actor }}
         password: ${{ inputs.registry-token }}
         logout: true
-
     - name: Publish and verify container image
       id: publish
       shell: bash
@@ -68,6 +67,7 @@ runs:
         docker tag "$IMAGE_ID" "$TARGET"
 
         PUSH_LOG=$(mktemp)
+        trap 'rm -f "$PUSH_LOG"' EXIT
 
         docker push "$TARGET" | tee "$PUSH_LOG"
 
@@ -76,28 +76,32 @@ runs:
             if ($i == "digest:") print $(i+1)
         }' "$PUSH_LOG" | tail -n 1)
 
-        [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || {
-          echo "::error::Invalid manifest digest"
-          exit 1
-        }
+        [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
 
         IMAGE_REF="${IMAGE_NAME}@${DIGEST}"
 
-        echo "Published image reference: $IMAGE_REF"
+        MANIFEST=$(docker buildx imagetools inspect \
+          --raw "$IMAGE_REF")
+
+        REMOTE_CONFIG_ID=$(echo "$MANIFEST" | jq -er '
+          .config.digest
+        ')
+
         echo "Local image ID: $IMAGE_ID"
-
-        MANIFEST=$(docker buildx imagetools inspect --raw "$IMAGE_REF")
-
-        echo "Remote manifest:"
-        echo "$MANIFEST" | jq .
-
-        REMOTE_CONFIG_ID=$(echo "$MANIFEST" | jq -r '.config.digest // empty')
-
+        echo "Remote manifest digest: $DIGEST"
         echo "Remote configuration ID: $REMOTE_CONFIG_ID"
 
-        if [[ "$REMOTE_CONFIG_ID" != "$IMAGE_ID" ]]; then
+        if [[ "$IMAGE_ID" == "$DIGEST" ]]; then
+          echo "Image identity verified using manifest digest."
+        elif [[ "$IMAGE_ID" == "$REMOTE_CONFIG_ID" ]]; then
+          echo "Image identity verified using configuration digest."
+        else
           echo "::error::Image identity verification failed"
           exit 1
         fi
 
-        echo "Image identity verification passed."
+        echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+        echo "image-ref=$IMAGE_REF" >> "$GITHUB_OUTPUT"
+
+        echo "Published image: $IMAGE_REF"
+        echo "Image identity verification passed." 
