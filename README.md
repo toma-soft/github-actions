@@ -364,7 +364,31 @@ A passing pipeline is evidence of the implemented checks, not a guarantee of sec
 
 Failed post-publication verification does not automatically remove an already published image.
 
-## 10. License and Maintenance
+## 11. Disclaimer
+
+This software is provided on an "AS IS" basis,
+without warranties or guarantees of any kind,
+subject to the terms of the Apache License 2.0.
+
+Users are responsible for evaluating, testing,
+configuring and validating the software before
+using it in their environments.
+
+Successful execution of security checks does not
+guarantee the absence of vulnerabilities,
+misconfigurations or other security risks.
+
+Production use requires independent security
+assessment and appropriate operational controls.
+
+No service-level agreement (SLA), commercial
+support or maintenance commitment is provided
+unless explicitly agreed in writing.
+
+See the LICENSE file for the applicable terms
+and limitations of liability.
+
+## 12. License and Maintenance
 
 Distributed under the [Apache License 2.0](LICENSE).
 
