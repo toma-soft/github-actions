@@ -76,19 +76,28 @@ runs:
             if ($i == "digest:") print $(i+1)
         }' "$PUSH_LOG" | tail -n 1)
 
-        [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+        [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || {
+          echo "::error::Invalid manifest digest"
+          exit 1
+        }
 
         IMAGE_REF="${IMAGE_NAME}@${DIGEST}"
 
-        REMOTE_CONFIG_ID=$(docker buildx imagetools inspect \
-          --raw "$IMAGE_REF" | jq -er '.config.digest')
+        echo "Published image reference: $IMAGE_REF"
+        echo "Local image ID: $IMAGE_ID"
 
-        test "$REMOTE_CONFIG_ID" = "$IMAGE_ID"
+        MANIFEST=$(docker buildx imagetools inspect --raw "$IMAGE_REF")
 
-        echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
-        echo "image-ref=$IMAGE_REF" >> "$GITHUB_OUTPUT"
+        echo "Remote manifest:"
+        echo "$MANIFEST" | jq .
 
-        echo "Published image: $IMAGE_REF"
+        REMOTE_CONFIG_ID=$(echo "$MANIFEST" | jq -r '.config.digest // empty')
+
+        echo "Remote configuration ID: $REMOTE_CONFIG_ID"
+
+        if [[ "$REMOTE_CONFIG_ID" != "$IMAGE_ID" ]]; then
+          echo "::error::Image identity verification failed"
+          exit 1
+        fi
+
         echo "Image identity verification passed."
-
-        rm -f "$PUSH_LOG"
