@@ -1,8 +1,8 @@
-# Container Release – Reusable Workflow
+# Image Release – Reusable Workflow
 
 ## 1. Overview
 
-The Container Release reusable workflow provides
+The Image Release reusable workflow provides
 centralized container validation, publication
 and cryptographic signing.
 
@@ -11,7 +11,7 @@ duplicating their implementation logic.
 
 Workflow location:
 
-`.github/workflows/container-release.yml`
+`.github/workflows/image-release.yml`
 
 Maintained by TOMA Software.
 
@@ -225,13 +225,13 @@ jobs:
       packages: write
       id-token: write
 
-    uses: toma-soft/github-actions/.github/workflows/container-release.yml@main
+    uses: toma-soft/github-actions/.github/workflows/image-release.yml@main
 
     with:
       image-name: ghcr.io/toma-soft/application
       image-tag: sha-${{ github.sha }}
 
-      certificate-identity: https://github.com/toma-soft/github-actions/.github/workflows/container-release.yml@refs/heads/main
+      certificate-identity: https://github.com/toma-soft/github-actions/.github/workflows/image-release.yml@refs/heads/main
 ```
 
 The main reference is intended for integration.
@@ -292,7 +292,7 @@ flowchart TD
     SOURCE[Application Source Code]
 
     SOURCE --> CI[Container CI]
-    SOURCE --> RELEASE[Container Release]
+    SOURCE --> RELEASE[Image Release]
 
     CI --> VALIDATION[Container Validation]
 

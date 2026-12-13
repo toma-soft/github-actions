@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   release:
-    name: Container Release Integration Test
+    name: Image Release Integration Test
 
     if: github.ref == 'refs/heads/main'
 
@@ -17,7 +17,7 @@ jobs:
       packages: write
       id-token: write
 
-    uses: ./.github/workflows/container-release.yml
+    uses: ./.github/workflows/image-release.yml
 
     with:
       context: tests/fixtures/container-smoke-test
@@ -30,7 +30,7 @@ jobs:
       image-name: ghcr.io/toma-soft/ci-test-image
       image-tag: test-${{ github.run_id }}-${{ github.run_attempt }}
 
-      certificate-identity: https://github.com/toma-soft/github-actions/.github/workflows/container-release.yml@refs/heads/main
+      certificate-identity: https://github.com/toma-soft/github-actions/.github/workflows/image-release.yml@refs/heads/main
 
   verify:
     name: Verify Release Outputs

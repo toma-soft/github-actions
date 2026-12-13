@@ -1,4 +1,4 @@
-name: Container Release
+name: Image Release
 
 on:
   workflow_call:
@@ -46,11 +46,11 @@ on:
     outputs:
       digest:
         description: Published and verified manifest digest
-        value: ${{ jobs.container-release.outputs.digest }}
+        value: ${{ jobs.image-release.outputs.digest }}
 
       image-ref:
         description: Published and verified immutable image reference
-        value: ${{ jobs.container-release.outputs.image-ref }}
+        value: ${{ jobs.image-release.outputs.image-ref }}
 
 permissions:
   contents: read
@@ -77,8 +77,8 @@ jobs:
 
           echo "Release source validation passed."
 
-  container-release:
-    name: Container Release
+  image-release:
+    name: Image Release
     needs: source-validation
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -104,7 +104,7 @@ jobs:
         with:
           context: ${{ inputs.context }}
           dockerfile: ${{ inputs.dockerfile }}
-          image: container-release:local
+          image: image-release:local
 
       - name: Scan container image
         uses: $/.github/actions/trivy-image-scan
@@ -151,7 +151,7 @@ jobs:
           echo "Digest: $DIGEST"
 
           {
-            echo "## Container Release"
+            echo "## Image Release"
             echo ""
             echo "- Image: $IMAGE_REF"
             echo "- Digest: $DIGEST"

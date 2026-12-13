@@ -40,7 +40,7 @@ flowchart TD
         PY[Python CI]
         ORT[ORT Dependency Governance]
         CCI[Container CI]
-        CREL[Container Release]
+        CREL[Image Release]
         ACT[Shared Composite Actions]
         CCI --> ACT
         CREL --> ACT
@@ -77,7 +77,7 @@ Reusable workflows define job orchestration and permissions. Composite actions i
 | `ort-governance.yml` | Dependency analysis and governance reporting | [ORT Governance](docs/workflows/ort-governance.md) |
 | `python-ci.yml` | Dependency installation, linting, formatting, tests and coverage | [Python CI](docs/workflows/python-ci.md) |
 | `container-ci.yml` | Container build, scan, smoke test and SBOM | [Container CI](docs/workflows/container-ci.md) |
-| `container-release.yml` | Container validation, publication, signing and verification | [Container Release](docs/workflows/container-release.md) |
+| `image-release.yml` | Container validation, publication, signing and verification | [Image Release](docs/workflows/image-release.md) |
 
 Workflow definitions are located in [`.github/workflows/`](.github/workflows/).
 
@@ -126,7 +126,7 @@ flowchart TD
     style RELEASE fill:#166534,color:#fff
 ```
 
-Container CI and Container Release are independent executions. Each release builds its own image and validates it before publication. The release does not rebuild the image between validation and publication.
+Container CI and Image Release are independent executions. Each release builds its own image and validates it before publication. The release does not rebuild the image between validation and publication.
 
 The local image ID identifies the image configuration; the registry manifest digest identifies the published manifest. Cosign signs the latter rather than a mutable tag.
 
@@ -220,12 +220,12 @@ ORT runs independently of regular CI.
 
 It produces dependency analysis and governance reports; the current implementation does not enforce a license compliance policy.
 
-### Container Release
+### Image Release
 
 Create `.github/workflows/release.yml`:
 
 ```yaml
-name: Container Release
+name: Image Release
 
 on:
   push:
@@ -243,12 +243,12 @@ jobs:
       packages: write
       id-token: write
 
-    uses: toma-soft/github-actions/.github/workflows/container-release.yml@main
+    uses: toma-soft/github-actions/.github/workflows/image-release.yml@main
 
     with:
       image-name: ghcr.io/toma-soft/ai-devsecops-agent
       image-tag: sha-${{ github.sha }}
-      certificate-identity: https://github.com/toma-soft/github-actions/.github/workflows/container-release.yml@refs/heads/main
+      certificate-identity: https://github.com/toma-soft/github-actions/.github/workflows/image-release.yml@refs/heads/main
 ```
 
 Adapt the image name to the consuming repository and grant the necessary GHCR package access.
@@ -326,7 +326,7 @@ github-actions/
 │       ├── ort-governance.yml
 │       ├── python-ci.yml
 │       ├── container-ci.yml
-│       ├── container-release.yml
+│       ├── image-release.yml
 │       └── ghcr-publish-test.yml
 ├── docs/
 │   ├── actions/
